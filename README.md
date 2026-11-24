@@ -56,6 +56,9 @@ Settings can go in a `.env` file (loaded at startup) or the shell environment:
 **Sign-in:** with `AUTH_MS_CLIENT_ID` set, requests need `Authorization: Bearer <Microsoft ID token>`, which the instructor UI
 sends once someone signs in. The token's signature (Microsoft's published keys), audience, issuer, Cal Poly tenant, expiry and
 email domain are checked (`auth.py`); anything else gets 401 with the reason. Without it the API is open, as for local development.
+The instructor must also have a user record in the shared database and own the requested course. On first sign-in,
+the instructor dashboard calls the curriculum designer's `/me` endpoint to create the user record. Direct API clients
+must do the same before accessing a course, or they will receive 403.
 
 **Deploying:** set `CORS_ORIGINS` to the origin of the deployed UI (for example `https://ui-instructor.vercel.app`). The default only allows the
 local Vite dev server, so a deployed UI would be blocked by the browser even though the agent is healthy. Set `MONGODB_URI` only in the deployment

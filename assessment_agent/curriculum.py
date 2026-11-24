@@ -21,13 +21,14 @@ class CurriculumError(Exception):
         self.status = status
 
 
-async def fetch_lab(lab_id: str, course_id: str) -> dict:
+async def fetch_lab(lab_id: str, course_id: str, authorization: str | None = None) -> dict:
     if not config.CURRICULUM_URL:
         raise CurriculumError(503, "CURRICULUM_URL is not set, so labs cannot be imported")
     url = f"{config.CURRICULUM_URL.rstrip('/')}/curriculum/{lab_id}"
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            response = await client.get(url, params={"course_id": course_id})
+            headers = {"Authorization": authorization} if authorization else {}
+            response = await client.get(url, params={"course_id": course_id}, headers=headers)
     except httpx.HTTPError as exc:
         raise CurriculumError(502, f"Could not reach the curriculum designer: {exc}") from exc
     if response.status_code == 404:
@@ -101,12 +102,12 @@ def lab_to_specs(lab: dict, assignment_id: str) -> list[GradingSpec]:
     return specs
 
 
-async def import_lab(repo, lab_id: str, course_id: str, assignment_id: str | None = None) -> dict:
+async def import_lab(repo, lab_id: str, course_id: str, assignment_id: str | None = None, authorization: str | None = None) -> dict:
     """Fetch an approved lab and persist a course-scoped copy in MongoDB."""
     assignment_id = assignment_id or lab_id
     check_id(lab_id)
     check_id(assignment_id)
-    lab = await fetch_lab(lab_id, course_id)
+    lab = await fetch_lab(lab_id, course_id, authorization)
     specs = lab_to_specs(lab, assignment_id)
     for spec in specs:
         stored = spec.model_dump(exclude={"reference_solution", "materials", "agent_config", "max_score"})

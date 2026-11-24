@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import mongomock
+import httpx
 from fastapi.testclient import TestClient
 import aied_db
 from aied_db.repos import AssessmentRepo
@@ -10,6 +11,7 @@ from aied_db.repos import AssessmentRepo
 from assessment_agent.main import create_assessment_app
 from assessment_agent.auth import Instructor, require_instructor
 from assessment_agent.spec import load_repo_spec_with_hash
+from assessment_agent import config
 
 
 COURSE_A = "course-a"
@@ -90,3 +92,20 @@ def test_other_instructor_cannot_read_or_regrade_a_course():
     with TestClient(app) as client:
         assert client.get("/results", params={"course_id": COURSE_A}).status_code == 403
         assert client.post(f"/results/{result['submission_id']}/regrade", params={"course_id": COURSE_A}).status_code == 403
+
+
+def test_import_forwards_verified_instructor_authorization(monkeypatch):
+    app = app_with_database()
+    app.state.database.users.insert_one({"id": "a", "sso_subject": "oid-a", "role": "instructor"})
+    app.state.database.courses.insert_one({"id": COURSE_A, "instructor_id": "a"})
+    app.dependency_overrides[require_instructor] = lambda: Instructor(email="a@calpoly.edu", name="A", oid="oid-a")
+    monkeypatch.setattr(config, "CURRICULUM_URL", "https://curriculum.example")
+    original_client = httpx.AsyncClient
+    def respond(request):
+        assert request.headers["authorization"] == "Bearer test-token"
+        assert request.url.params["course_id"] == COURSE_A
+        return httpx.Response(200, json={"lab_id": "lab1", "approval_status": "approved", "rubric": {"criteria": [{"name": "Correct", "weight": 1}]}})
+    monkeypatch.setattr("assessment_agent.curriculum.httpx.AsyncClient", lambda **kwargs: original_client(transport=httpx.MockTransport(respond), **kwargs))
+    with TestClient(app) as client:
+        response = client.post("/assignments/import/lab1", params={"course_id": COURSE_A}, headers={"Authorization": "Bearer test-token"})
+    assert response.status_code == 200

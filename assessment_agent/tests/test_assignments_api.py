@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -203,7 +204,7 @@ LAB = {
 
 
 def import_lab(lab=LAB, path="/assignments/import/lab4"):
-    async def fake_fetch(lab_id, course_id):
+    async def fake_fetch(lab_id, course_id, authorization):
         return lab
     with patch("assessment_agent.curriculum.fetch_lab", fake_fetch):
         return client.post(path)

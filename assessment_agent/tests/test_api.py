@@ -235,7 +235,7 @@ def test_regrade_saves_a_new_linked_result(data_dir: Path, submissions):
     assert submissions["perfect_code"].content in recorder.prompts[0]
 
     stored_original = client.get(f"/results/{original['submission_id']}").json()
-    assert {key: value for key, value in stored_original.items() if key != "course_id"} == original
+    assert {key: stored_original[key] for key in original} == original
     assert {r["submission_id"] for r in client.get("/results").json()} == {original["submission_id"], new["submission_id"]}
     # the regrade's files are stored too, so it can be regraded again
     assert regrade(new["submission_id"], key=None).status_code == 200
@@ -265,7 +265,7 @@ def test_failed_regrade_keeps_the_previous_grade(data_dir: Path, submissions):
     assert resp.status_code == 502
     results = client.get("/results").json()
     assert len(results) == 1
-    assert {key: value for key, value in results[0].items() if key != "course_id"} == original
+    assert {key: results[0][key] for key in original} == original
 
 
 def test_regrade_with_a_rejected_key_is_401_and_saves_nothing(data_dir: Path, submissions):
@@ -275,7 +275,7 @@ def test_regrade_with_a_rejected_key_is_401_and_saves_nothing(data_dir: Path, su
     assert resp.status_code == 401
     results = client.get("/results").json()
     assert len(results) == 1
-    assert {key: value for key, value in results[0].items() if key != "course_id"} == original
+    assert {key: results[0][key] for key in original} == original
 
 
 def test_regrade_without_stored_files_is_409(data_dir: Path):

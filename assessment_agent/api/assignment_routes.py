@@ -106,7 +106,7 @@ async def put_agent_config(request: Request, assignment_id: str, course_id: str,
 async def import_from_curriculum_designer(request: Request, lab_id: str, course_id: str, assignment_id: str | None = None, instructor: Instructor | None = Depends(require_instructor)):
     repo, _ = _repo(request, course_id, instructor)
     with _http_errors():
-        return await import_lab(repo, lab_id, course_id, assignment_id)
+        return await import_lab(repo, lab_id, course_id, assignment_id, request.headers.get("Authorization") if instructor else None)
 
 
 @router.put("/assignments/{assignment_id}")
