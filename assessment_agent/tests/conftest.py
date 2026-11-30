@@ -58,6 +58,14 @@ def _seed_fixture_assignments(db) -> None:
 
 
 @pytest.fixture(autouse=True)
+def signin_off(monkeypatch):
+    """Start every test with sign-in off, whatever a developer's .env says; tests that need it turn it on."""
+    from assessment_agent import config
+
+    monkeypatch.setattr(config, "AUTH_MS_CLIENT_ID", "")
+
+
+@pytest.fixture(autouse=True)
 def mongo_database(monkeypatch):
     """Give every legacy API test a fresh Mongo-backed course and URL scope."""
     from run import app
