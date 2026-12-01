@@ -64,6 +64,11 @@ must do the same before accessing a course, or they will receive 403.
 local Vite dev server, so a deployed UI would be blocked by the browser even though the agent is healthy. Set `MONGODB_URI` only in the deployment
 environment; it is never committed. Before deployment, Vishal must run `scripts/init_db.py` and `scripts/atlas_roles.py` from the shared databases repo.
 
+**Vercel:** import this repo as a new project with no build settings. Vercel serves the `app` in the root `main.py` and installs
+`requirements.txt`. Set `MONGODB_URI`, `AUTH_MS_CLIENT_ID` (the instructor UI's Microsoft client ID) and
+`CORS_ORIGINS=https://ui-instructor.vercel.app` for Production, then check `/health`. A request can run for up to 300 seconds
+on the free plan, which covers a grading call.
+
 ## Grading specs
 A spec holds `title`, `description`, `criteria` (`id`, `name`, `description`, `max_points`, and an optional
 `expected_answer` for quiz-style questions), `guidance` and `model` (one of
