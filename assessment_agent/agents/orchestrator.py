@@ -30,7 +30,8 @@ def hash_files(files: list[SubmissionFile]) -> str:
 
 
 async def assess_submission(
-    request: AssessmentRequest, repo, api_key: str | None = None, instructions: str = ""
+    request: AssessmentRequest, repo, api_key: str | None = None, instructions: str = "",
+    template: str | None = None,
 ) -> AssessmentResult:
     """
     Grade a submission against its assignment's spec.
@@ -58,7 +59,7 @@ async def assess_submission(
         submission_hash=hash_files(request.files),
     )
 
-    grading = await grade_submission(spec, request.files, provider, collector, instructions)
+    grading = await grade_submission(spec, request.files, provider, collector, instructions, template)
 
     reasons = [mock_reason(spec.model)] if mock else []
     reasons += grading.review_reasons

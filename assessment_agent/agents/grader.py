@@ -1,5 +1,6 @@
 import json
 import logging
+from string import Template
 import secrets
 from dataclasses import dataclass, field
 
@@ -75,15 +76,14 @@ def _instructions_block(instructions: str) -> str:
 
 
 def build_grading_prompt(
-    spec: GradingSpec, files: list[SubmissionFile], boundary: str, instructions: str = ""
+    spec: GradingSpec, files: list[SubmissionFile], boundary: str, instructions: str = "",
+    template: str | None = None,
 ) -> tuple[str, bool]:
-    """Returns (prompt, truncated)."""
+    """Returns (prompt, truncated). `template` is the course's edited grading prompt, if any."""
     submission_block, truncated = format_files(files, config.MAX_SUBMISSION_CHARS)
     solution_block = format_files(spec.reference_solution)[0] if spec.reference_solution else "None provided."
     materials_block = format_files(spec.materials, config.MAX_MATERIAL_CHARS)[0] if spec.materials else "None provided."
-    prompt = load_prompt(
-        "grading",
-        assignment_id=spec.assignment_id,
+    values = dict(
         course_id=config.COURSE_ID,
         title=spec.title or spec.assignment_id,
         description=spec.description or "Not provided.",
@@ -96,6 +96,8 @@ def build_grading_prompt(
         boundary=boundary,
         submission_block=submission_block,
     )
+    prompt = (Template(template).safe_substitute(**values) if template
+              else load_prompt("grading", assignment_id=spec.assignment_id, **values))
     return prompt, truncated
 
 
@@ -146,9 +148,10 @@ async def grade_submission(
     provider: LLMProvider,
     collector: ProvenanceCollector | None = None,
     instructions: str = "",
+    template: str | None = None,
 ) -> GradingOutcome:
     """Grade a submission against the spec's rubric with a single LLM call (retried once if unusable)."""
-    prompt, truncated = build_grading_prompt(spec, files, new_boundary(), instructions)
+    prompt, truncated = build_grading_prompt(spec, files, new_boundary(), instructions, template)
     reasons = [TRUNCATED] if truncated else []
 
     for _ in range(ATTEMPTS):
