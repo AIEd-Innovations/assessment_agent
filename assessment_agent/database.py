@@ -5,6 +5,7 @@ from fastapi import HTTPException, Request
 
 from aied_db import Role, guarded
 from aied_db.repos import AssessmentRepo, SubmissionRepo
+from aied_db._util import to_dt
 from aied_db.stores import MongoSystemStore
 
 from assessment_agent.auth import Instructor
@@ -42,3 +43,19 @@ def submissions_repo(request: Request, course_id: str, instructor: Instructor | 
     """Read-only view of what students handed in. Call `owner_repo` first."""
     actor_id = instructor.oid if instructor else "local_instructor"
     return SubmissionRepo(guarded(database(request), Role.INSTRUCTOR, actor_id=actor_id), course_id)
+
+
+def storable(result: dict) -> dict:
+    """A graded result as the shared database accepts it.
+
+    The models carry timestamps as ISO strings; the database's validator requires dates
+    inside `provenance`, which `insert_result` stores as given. Without this every grade
+    is rejected by a real MongoDB (mongomock does not run validators).
+    """
+    provenance = result.get("provenance")
+    if not provenance:
+        return result
+    return result | {"provenance": provenance | {
+        "created_at": to_dt(provenance.get("created_at")),
+        "llm_calls": [call | {"timestamp": to_dt(call.get("timestamp"))} for call in provenance.get("llm_calls") or []],
+    }}

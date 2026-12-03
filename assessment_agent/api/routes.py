@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from assessment_agent import config, config_file
 from assessment_agent.agents.orchestrator import assess_submission
 from assessment_agent.auth import Instructor, require_instructor
-from assessment_agent.database import agent_repo, database, owner_repo, submissions_repo
+from assessment_agent.database import agent_repo, database, owner_repo, storable, submissions_repo
 from assessment_agent.llm import LLMAuthError, SUPPORTED_MODELS
 from assessment_agent.models import AssessmentRequest, AssessmentResult, RegradeRequest, ResultStatus, ReviewRequest, SubmissionFile
 from assessment_agent.spec import SpecNotFoundError
@@ -41,7 +41,7 @@ async def _assess(request: Request, course_id: str, body: AssessmentRequest, api
     owner_repo(request, course_id, instructor)
     template = config_file.template_for(database(request), course_id)
     result = await _grade(body, agent_repo(request, course_id), api_key, template=template)
-    return agent_repo(request, course_id).insert_result(result.model_dump(), submitted_files=[file.model_dump() for file in body.files])
+    return agent_repo(request, course_id).insert_result(storable(result.model_dump()), submitted_files=[file.model_dump() for file in body.files])
 
 
 @router.post("/submit", response_model=AssessmentResult)
@@ -91,7 +91,7 @@ async def regrade_result(request: Request, submission_id: str, course_id: str, r
     if result.score is None:
         raise HTTPException(502, "Regrading failed, so no new result was saved; the previous grade is unchanged")
     result.regrade_of, result.regrade_instructions = submission_id, instructions
-    return agent_repo(request, course_id).insert_result(result.model_dump(), submitted_files=files)
+    return agent_repo(request, course_id).insert_result(storable(result.model_dump()), submitted_files=files)
 
 
 @router.post("/results/{submission_id}/review")
@@ -164,7 +164,7 @@ async def grade_pending(request: Request, course_id: str, assignment_id: str, li
             # Nothing is saved, so the submission stays waiting rather than looking graded.
             failed.append({"submission_id": row["submission_id"], "student_id": row["student_id"], "error": "Grading failed"})
             continue
-        document = result.model_dump() | {"student_submission_id": row["submission_id"]}
+        document = storable(result.model_dump()) | {"student_submission_id": row["submission_id"]}
         results.append(repo.insert_result(document, submitted_files=[f.model_dump() for f in files]))
     return {"graded": results, "failed": failed, "remaining": max(len(waiting) - len(waiting[:limit]), 0)}
 
