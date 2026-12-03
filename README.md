@@ -146,3 +146,13 @@ be regraded (409); resubmit them.
 pip install pytest pytest-asyncio httpx
 pytest
 ```
+
+## Grading what students handed in
+`GET /submissions?course_id=&assignment_id=&graded=false` lists each student's newest ungraded attempt.
+`POST /grade-pending?course_id=&assignment_id=&limit=3` (header `X-LLM-API-Key`) grades up to `limit` of them, saves each
+result with `student_submission_id`, and returns `{graded, failed, remaining}`. Call it until `remaining` is 0, passing
+failed ids as `skip`. A submission whose grading fails stays waiting; the student's document is never changed.
+
+## The grading prompt
+`GET`, `PUT {content}` and `DELETE` (reset) on `/agent-config-file?course_id=` read and edit the whole grading prompt for a
+course. A save that drops a required `${...}` word, or unfences the submission, is refused.

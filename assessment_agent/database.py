@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import HTTPException, Request
 
 from aied_db import Role, guarded
-from aied_db.repos import AssessmentRepo
+from aied_db.repos import AssessmentRepo, SubmissionRepo
 from aied_db.stores import MongoSystemStore
 
 from assessment_agent.auth import Instructor
@@ -36,3 +36,9 @@ def owner_repo(request: Request, course_id: str, instructor: Instructor | None) 
 def agent_repo(request: Request, course_id: str) -> AssessmentRepo:
     """The insert-only Assessment Agent view used to persist grading output."""
     return AssessmentRepo(guarded(database(request), Role.ASSESSMENT_AGENT, actor_id="assessment_agent"), course_id)
+
+
+def submissions_repo(request: Request, course_id: str, instructor: Instructor | None) -> SubmissionRepo:
+    """Read-only view of what students handed in. Call `owner_repo` first."""
+    actor_id = instructor.oid if instructor else "local_instructor"
+    return SubmissionRepo(guarded(database(request), Role.INSTRUCTOR, actor_id=actor_id), course_id)
