@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Reque
 from assessment_agent import config
 from assessment_agent.agents.orchestrator import assess_submission
 from assessment_agent.auth import Instructor, require_instructor
-from assessment_agent.database import agent_repo, owner_repo
+from assessment_agent.database import agent_repo, owner_repo, storable
 from assessment_agent.llm import LLMAuthError, SUPPORTED_MODELS
 from assessment_agent.models import AssessmentRequest, AssessmentResult, RegradeRequest, ResultStatus, ReviewRequest, SubmissionFile
 from assessment_agent.spec import SpecNotFoundError
@@ -38,7 +38,7 @@ async def _assess(request: Request, course_id: str, body: AssessmentRequest, api
         raise HTTPException(400, f"Submission exceeds {config.MAX_UPLOAD_CHARS} characters")
     owner_repo(request, course_id, instructor)
     result = await _grade(body, agent_repo(request, course_id), api_key)
-    return agent_repo(request, course_id).insert_result(result.model_dump(), submitted_files=[file.model_dump() for file in body.files])
+    return agent_repo(request, course_id).insert_result(storable(result.model_dump()), submitted_files=[file.model_dump() for file in body.files])
 
 
 @router.post("/submit", response_model=AssessmentResult)
@@ -87,7 +87,7 @@ async def regrade_result(request: Request, submission_id: str, course_id: str, r
     if result.score is None:
         raise HTTPException(502, "Regrading failed, so no new result was saved; the previous grade is unchanged")
     result.regrade_of, result.regrade_instructions = submission_id, instructions
-    return agent_repo(request, course_id).insert_result(result.model_dump(), submitted_files=files)
+    return agent_repo(request, course_id).insert_result(storable(result.model_dump()), submitted_files=files)
 
 
 @router.post("/results/{submission_id}/review")
