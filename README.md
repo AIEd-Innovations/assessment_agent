@@ -156,3 +156,19 @@ failed ids as `skip`. A submission whose grading fails stays waiting; the studen
 ## The grading prompt
 `GET`, `PUT {content}` and `DELETE` (reset) on `/agent-config-file?course_id=` read and edit the whole grading prompt for a
 course. A save that drops a required `${...}` word, or unfences the submission, is refused. The file starts with a model settings part: `temperature: default` (send none) or a number from 0 to 2.
+
+## Updating dependencies
+
+`requirements.in` lists what the service needs as version ranges. `requirements.txt` is generated from it and
+records the exact version of everything installed, including indirect dependencies and the commit of each
+package taken from GitHub, so a deploy only changes when this file changes. Do not edit it by hand.
+
+After editing `requirements.in`, regenerate it with [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv pip compile requirements.in -o requirements.txt --universal --python-version 3.10 --no-annotate
+```
+
+That keeps the versions already locked where it can. To move to newer ones, add `--upgrade` (everything) or
+`--upgrade-package NAME` (one package, which is also how to take a newer commit of a GitHub package). Then
+install into a fresh virtual environment, run the tests, and put both files in the same pull request.
