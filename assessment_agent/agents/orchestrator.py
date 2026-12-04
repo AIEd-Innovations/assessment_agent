@@ -31,7 +31,7 @@ def hash_files(files: list[SubmissionFile]) -> str:
 
 async def assess_submission(
     request: AssessmentRequest, repo, api_key: str | None = None, instructions: str = "",
-    template: str | None = None,
+    template: str | None = None, temperature: float | None = None,
 ) -> AssessmentResult:
     """
     Grade a submission against its assignment's spec.
@@ -52,7 +52,8 @@ async def assess_submission(
     mock = not api_key
     if mock:
         logger.warning("No API key for %s: grading with the mock model", request.assignment_id)
-    provider = get_llm_provider(spec.model, api_key)
+    extra = {} if temperature is None else {"temperature": temperature}
+    provider = get_llm_provider(spec.model, api_key, **extra)
     collector = ProvenanceCollector(
         model_id=provider.model_id,
         spec_hash=spec_hash,

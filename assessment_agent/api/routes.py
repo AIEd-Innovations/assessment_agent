@@ -24,9 +24,9 @@ async def _read_text_upload(upload: UploadFile) -> str:
 
 
 async def _grade(body: AssessmentRequest, repo, api_key: str | None, instructions: str = "",
-                 template: str | None = None) -> AssessmentResult:
+                 template: str | None = None, temperature: float | None = None) -> AssessmentResult:
     try:
-        return await assess_submission(body, repo, api_key, instructions, template)
+        return await assess_submission(body, repo, api_key, instructions, template, temperature)
     except SpecNotFoundError as exc:
         raise HTTPException(404, str(exc))
     except LLMAuthError as exc:
@@ -39,8 +39,8 @@ async def _assess(request: Request, course_id: str, body: AssessmentRequest, api
     if sum(len(f.content) for f in body.files) > config.MAX_UPLOAD_CHARS:
         raise HTTPException(400, f"Submission exceeds {config.MAX_UPLOAD_CHARS} characters")
     owner_repo(request, course_id, instructor)
-    template = config_file.template_for(database(request), course_id)
-    result = await _grade(body, agent_repo(request, course_id), api_key, template=template)
+    temperature, template = config_file.in_force(database(request), course_id)
+    result = await _grade(body, agent_repo(request, course_id), api_key, template=template, temperature=temperature)
     return agent_repo(request, course_id).insert_result(storable(result.model_dump()), submitted_files=[file.model_dump() for file in body.files])
 
 
@@ -86,8 +86,8 @@ async def regrade_result(request: Request, submission_id: str, course_id: str, r
         raise HTTPException(409, "The submitted files were not stored for this result; resubmit to grade it again")
     instructions = regrade.instructions.strip() if regrade else ""
     body = AssessmentRequest(student_id=original["student_id"], assignment_id=original["assignment_id"], files=[SubmissionFile(**file) for file in files])
-    template = config_file.template_for(database(request), course_id)
-    result = await _grade(body, agent_repo(request, course_id), api_key, instructions, template)
+    temperature, template = config_file.in_force(database(request), course_id)
+    result = await _grade(body, agent_repo(request, course_id), api_key, instructions, template, temperature)
     if result.score is None:
         raise HTTPException(502, "Regrading failed, so no new result was saved; the previous grade is unchanged")
     result.regrade_of, result.regrade_instructions = submission_id, instructions
@@ -150,7 +150,7 @@ async def grade_pending(request: Request, course_id: str, assignment_id: str, li
     # Oldest first: whoever has waited longest.
     waiting.reverse()
     repo = agent_repo(request, course_id)
-    template = config_file.template_for(database(request), course_id)
+    temperature, template = config_file.in_force(database(request), course_id)
     results, failed = [], []
     for row in waiting[:limit]:
         submission = subs.get_submission(row["submission_id"])
@@ -159,10 +159,10 @@ async def grade_pending(request: Request, course_id: str, assignment_id: str, li
             failed.append({"submission_id": row["submission_id"], "student_id": row["student_id"], "error": f"Submission exceeds {config.MAX_UPLOAD_CHARS} characters"})
             continue
         body = AssessmentRequest(student_id=submission["student_id"], assignment_id=assignment_id, files=files)
-        result = await _grade(body, repo, api_key, template=template)
+        result = await _grade(body, repo, api_key, template=template, temperature=temperature)
         if result.score is None:
             # Nothing is saved, so the submission stays waiting rather than looking graded.
-            failed.append({"submission_id": row["submission_id"], "student_id": row["student_id"], "error": "Grading failed"})
+            failed.append({"submission_id": row["submission_id"], "student_id": row["student_id"], "error": " ".join(result.review_reasons) or "Grading failed"})
             continue
         document = storable(result.model_dump()) | {"student_submission_id": row["submission_id"]}
         results.append(repo.insert_result(document, submitted_files=[f.model_dump() for f in files]))

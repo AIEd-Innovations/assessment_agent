@@ -7,8 +7,9 @@ from .base import LLMAuthError, timed_json
 
 
 class OpenAIProvider:
-    def __init__(self, model: str, api_key: str) -> None:
+    def __init__(self, model: str, api_key: str, temperature: float | None = None) -> None:
         self.model_id = model
+        self._extra = {} if temperature is None else {"temperature": temperature}
         self._client = openai.AsyncOpenAI(api_key=api_key)
 
     async def complete_with_raw(self, prompt: str) -> tuple[dict, str, int]:
@@ -20,6 +21,7 @@ class OpenAIProvider:
                 model=self.model_id,
                 input=prompt,
                 text={"format": {"type": "json_object"}},
+                **self._extra,
             )
         except (openai.AuthenticationError, openai.PermissionDeniedError) as exc:
             raise LLMAuthError("The OpenAI API key was rejected.") from exc
