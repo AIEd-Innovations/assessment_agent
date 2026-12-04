@@ -12,3 +12,6 @@ pypdf>=6,<7
 python-docx>=1.1,<2
 PyJWT[crypto]>=2.8,<3
 aied-db @ git+https://github.com/AIEd-Innovations/databases.git@9d19536abad90721a62fd8f637bd04421823c8f5
+
+# 1.46.0 breaks every request: fastapi calls get_logger with arguments it no longer accepts
+opentelemetry-api<1.46
