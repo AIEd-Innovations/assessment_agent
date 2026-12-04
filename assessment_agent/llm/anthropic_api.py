@@ -7,8 +7,9 @@ from .base import LLMAuthError, timed_json
 
 
 class AnthropicProvider:
-    def __init__(self, model: str, api_key: str) -> None:
+    def __init__(self, model: str, api_key: str, temperature: float | None = None) -> None:
         self.model_id = model
+        self._extra = {} if temperature is None else {"temperature": temperature}
         self._client = anthropic.AsyncAnthropic(api_key=api_key)
 
     async def complete_with_raw(self, prompt: str) -> tuple[dict, str, int]:
@@ -20,6 +21,7 @@ class AnthropicProvider:
                 model=self.model_id,
                 max_tokens=16000,
                 messages=[{"role": "user", "content": prompt}],
+                **self._extra,
             )
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
             raise LLMAuthError("The Anthropic API key was rejected.") from exc

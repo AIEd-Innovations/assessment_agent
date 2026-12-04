@@ -155,4 +155,4 @@ failed ids as `skip`. A submission whose grading fails stays waiting; the studen
 
 ## The grading prompt
 `GET`, `PUT {content}` and `DELETE` (reset) on `/agent-config-file?course_id=` read and edit the whole grading prompt for a
-course. A save that drops a required `${...}` word, or unfences the submission, is refused.
+course. A save that drops a required `${...}` word, or unfences the submission, is refused. The file starts with a model settings part: `temperature: default` (send none) or a number from 0 to 2.

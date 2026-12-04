@@ -18,6 +18,10 @@ from assessment_agent import config
 
 logger = logging.getLogger(__name__)
 
+TEMPERATURE_REFUSED = (
+    "The model refused the temperature setting. Under Customize Agents, Assessment Agent, set "
+    '"temperature: default".'
+)
 GRADING_FAILED = "Automatic grading failed; grade this submission manually."
 TRUNCATED = "The submission was too long and was cut before grading."
 ATTEMPTS = 2
@@ -153,6 +157,7 @@ async def grade_submission(
     """Grade a submission against the spec's rubric with a single LLM call (retried once if unusable)."""
     prompt, truncated = build_grading_prompt(spec, files, new_boundary(), instructions, template)
     reasons = [TRUNCATED] if truncated else []
+    refused: list[str] = []
 
     for _ in range(ATTEMPTS):
         latency_ms, error = 0, ""
@@ -163,9 +168,11 @@ async def grade_submission(
             raise
         except (GradingOutputError, json.JSONDecodeError) as exc:
             error = f"Unusable grading response: {exc}"
-        except Exception:
+        except Exception as exc:
             logger.warning("Grading call failed", exc_info=True)
             error = "Grading call failed"
+            if "temperature" in str(exc).lower():
+                refused = [TEMPERATURE_REFUSED]
 
         if collector is not None:
             collector.add_call(LLMCallRecord(
@@ -175,4 +182,4 @@ async def grade_submission(
             return GradingOutcome(criteria=criteria, feedback=feedback, review_reasons=reasons + flags)
         logger.warning("%s (assignment %s)", error, spec.assignment_id)
 
-    return GradingOutcome(review_reasons=reasons + [GRADING_FAILED])
+    return GradingOutcome(review_reasons=reasons + [GRADING_FAILED] + refused)
