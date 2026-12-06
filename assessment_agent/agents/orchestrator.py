@@ -9,6 +9,7 @@ from assessment_agent.models import (
 )
 from assessment_agent.agents.grader import grade_submission, total_score
 from assessment_agent.llm import get_llm_provider
+from assessment_agent.llm.models import check_key_vendor
 from assessment_agent.spec import load_repo_spec_with_hash
 
 
@@ -31,7 +32,7 @@ def hash_files(files: list[SubmissionFile]) -> str:
 
 async def assess_submission(
     request: AssessmentRequest, repo, api_key: str | None = None, instructions: str = "",
-    template: str | None = None, temperature: float | None = None,
+    template: str | None = None, temperature: float | None = None, selected_model: str | None = None,
 ) -> AssessmentResult:
     """
     Grade a submission against its assignment's spec.
@@ -41,17 +42,19 @@ async def assess_submission(
     marks the result for instructor review.
 
     The assignment's spec names the model; api_key is the teacher's key for that
-    model's vendor. Without a key the offline mock model grades it, and the
+    model's vendor, and selected_model is the model they chose with it. Without a key the offline mock model grades it, and the
     result is marked as a mock grade. instructions are an instructor's notes
     to the grader when regrading.
 
-    Raises SpecNotFoundError if the assignment has no spec, and LLMAuthError if
-    the provider rejects the key.
+    Raises SpecNotFoundError if the assignment has no spec, ModelMismatchError if
+    the key is for another vendor, and LLMAuthError if the provider rejects the key.
     """
     spec, spec_hash = load_repo_spec_with_hash(repo, request.assignment_id)
     mock = not api_key
     if mock:
         logger.warning("No API key for %s: grading with the mock model", request.assignment_id)
+    else:
+        check_key_vendor(spec.model, api_key, selected_model)
     extra = {} if temperature is None else {"temperature": temperature}
     provider = get_llm_provider(spec.model, api_key, **extra)
     collector = ProvenanceCollector(

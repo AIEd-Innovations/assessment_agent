@@ -30,7 +30,7 @@ def make_request(*files, assignment_id="hw1_sorting") -> AssessmentRequest:
 
 async def run(request, provider, repo):
     with patch("assessment_agent.agents.orchestrator.get_llm_provider", return_value=provider):
-        return await assess_submission(request, repo, api_key="sk-test")
+        return await assess_submission(request, repo, api_key="sk-ant-test")
 
 
 async def test_code_submission_is_graded(fake_provider, submissions, assessment_repo):

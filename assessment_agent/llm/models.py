@@ -28,3 +28,38 @@ SUPPORTED_MODELS: dict[str, Model] = {
         Model("gemini-3.5-flash-lite", "gemini", "Gemini 3.5 Flash-Lite"),
     )
 }
+
+
+VENDOR_NAMES: dict[str, str] = {"anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google"}
+
+
+def vendor_of_key(api_key: str) -> Vendor | None:
+    """The vendor an API key plainly belongs to, from its prefix; None when that does not say."""
+    if api_key.startswith("sk-ant-"):
+        return "anthropic"
+    if api_key.startswith("sk-"):
+        return "openai"
+    if api_key.startswith("AIza"):
+        return "gemini"
+    return None
+
+
+class ModelMismatchError(Exception):
+    """The teacher's key is for another vendor than the assignment's model. Nothing was sent."""
+
+
+def check_key_vendor(model: str, api_key: str, selected_model: str | None = None) -> None:
+    """Refuse to send a key to a vendor it does not belong to.
+
+    `selected_model` is the model the teacher chose alongside the key; the key's prefix is
+    checked as well, for clients that do not say.
+    """
+    wanted = SUPPORTED_MODELS[model]
+    chosen = SUPPORTED_MODELS.get(selected_model or "")
+    for vendor in (chosen.vendor if chosen else None, vendor_of_key(api_key)):
+        if vendor and vendor != wanted.vendor:
+            raise ModelMismatchError(
+                f"This assignment is graded with {wanted.name} ({VENDOR_NAMES[wanted.vendor]}), but your key "
+                f"is for {VENDOR_NAMES[vendor]}, so it was not sent. Send the lab to the Assessment Agent again "
+                f"with your model selected, or use a key for {VENDOR_NAMES[wanted.vendor]}."
+            )

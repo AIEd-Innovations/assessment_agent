@@ -1,6 +1,6 @@
 from contextlib import contextmanager
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel
 
 from aied_db import AgentConfig as MongoAgentConfig, Role
@@ -103,10 +103,13 @@ async def put_agent_config(request: Request, assignment_id: str, course_id: str,
 
 
 @router.post("/assignments/import/{lab_id}")
-async def import_from_curriculum_designer(request: Request, lab_id: str, course_id: str, assignment_id: str | None = None, instructor: Instructor | None = Depends(require_instructor)):
+async def import_from_curriculum_designer(request: Request, lab_id: str, course_id: str, assignment_id: str | None = None,
+                                          model: str | None = Header(None, alias="X-LLM-Model"), instructor: Instructor | None = Depends(require_instructor)):
     repo, _ = _repo(request, course_id, instructor)
+    if model and model not in SUPPORTED_MODELS:
+        raise HTTPException(400, f"Unsupported model '{model}'")
     with _http_errors():
-        return await import_lab(repo, lab_id, course_id, assignment_id, request.headers.get("Authorization") if instructor else None)
+        return await import_lab(repo, lab_id, course_id, assignment_id, request.headers.get("Authorization") if instructor else None, model)
 
 
 @router.put("/assignments/{assignment_id}")

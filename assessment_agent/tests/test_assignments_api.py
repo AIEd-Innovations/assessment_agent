@@ -203,11 +203,11 @@ LAB = {
 }
 
 
-def import_lab(lab=LAB, path="/assignments/import/lab4"):
+def import_lab(lab=LAB, path="/assignments/import/lab4", headers=None):
     async def fake_fetch(lab_id, course_id, authorization):
         return lab
     with patch("assessment_agent.curriculum.fetch_lab", fake_fetch):
-        return client.post(path)
+        return client.post(path, headers=headers)
 
 
 def test_import_creates_the_lab_and_its_quiz(data_dir: Path):
@@ -226,6 +226,20 @@ def test_reimport_keeps_the_uploaded_solution():
     import_lab({**LAB, "version": 2})
     assert stored_assignment("lab4")["source"] == "curriculum-designer lab4 v2"
     assert [f["filename"] for f in stored_files("lab4", "solution")] == ["list.py"]
+
+
+def test_import_grades_with_the_chosen_model_and_a_reimport_without_one_keeps_it():
+    import_lab(headers={"X-LLM-Model": "gpt-6.1-sol"})
+    assert {stored_assignment(i)["model"] for i in ("lab4", "lab4-quiz")} == {"gpt-6.1-sol"}
+    import_lab()
+    assert stored_assignment("lab4")["model"] == "gpt-6.1-sol"
+    import_lab(headers={"X-LLM-Model": "gemini-3.8-flash"})
+    assert stored_assignment("lab4")["model"] == "gemini-3.8-flash"
+
+
+def test_import_with_an_unknown_model_changes_nothing():
+    assert import_lab(headers={"X-LLM-Model": "no-such-model"}).status_code == 400
+    assert stored_assignment("lab4") is None
 
 
 def test_import_into_a_chosen_assignment_id():

@@ -102,7 +102,8 @@ def lab_to_specs(lab: dict, assignment_id: str) -> list[GradingSpec]:
     return specs
 
 
-async def import_lab(repo, lab_id: str, course_id: str, assignment_id: str | None = None, authorization: str | None = None) -> dict:
+async def import_lab(repo, lab_id: str, course_id: str, assignment_id: str | None = None, authorization: str | None = None,
+                     model: str | None = None) -> dict:
     """Fetch an approved lab and persist a course-scoped copy in MongoDB."""
     assignment_id = assignment_id or lab_id
     check_id(lab_id)
@@ -110,6 +111,10 @@ async def import_lab(repo, lab_id: str, course_id: str, assignment_id: str | Non
     lab = await fetch_lab(lab_id, course_id, authorization)
     specs = lab_to_specs(lab, assignment_id)
     for spec in specs:
+        # Grade with the instructor's chosen model. Importing again without one keeps the
+        # assignment's model rather than putting the default back.
+        existing = repo.get_assignment(spec.assignment_id)
+        spec.model = model or (existing or {}).get("model") or spec.model
         stored = spec.model_dump(exclude={"reference_solution", "materials", "agent_config", "max_score"})
         for row, criterion in zip(stored["criteria"], spec.criteria):
             if criterion.expected_answer:
