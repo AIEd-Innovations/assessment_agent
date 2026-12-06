@@ -9,11 +9,14 @@ from assessment_agent.agents.orchestrator import assess_submission
 from assessment_agent.auth import Instructor, require_instructor
 from assessment_agent.database import agent_repo, database, owner_repo, storable, submissions_repo
 from assessment_agent.llm import LLMAuthError, SUPPORTED_MODELS
+from assessment_agent.llm.models import ModelMismatchError
 from assessment_agent.models import AssessmentRequest, AssessmentResult, RegradeRequest, ResultStatus, ReviewRequest, SubmissionFile
 from assessment_agent.spec import SpecNotFoundError
 
 router = APIRouter(tags=["assessment"], dependencies=[Depends(require_instructor)])
 ApiKey = Header(None, alias="X-LLM-API-Key")
+# The model chosen with that key. Grading uses the assignment's model; this only guards the key.
+SelectedModel = Header(None, alias="X-LLM-Model")
 
 
 async def _read_text_upload(upload: UploadFile) -> str:
@@ -24,35 +27,40 @@ async def _read_text_upload(upload: UploadFile) -> str:
 
 
 async def _grade(body: AssessmentRequest, repo, api_key: str | None, instructions: str = "",
-                 template: str | None = None, temperature: float | None = None) -> AssessmentResult:
+                 template: str | None = None, temperature: float | None = None,
+                 selected_model: str | None = None) -> AssessmentResult:
     try:
-        return await assess_submission(body, repo, api_key, instructions, template, temperature)
+        return await assess_submission(body, repo, api_key, instructions, template, temperature, selected_model)
+    except ModelMismatchError as exc:
+        raise HTTPException(409, str(exc))
     except SpecNotFoundError as exc:
         raise HTTPException(404, str(exc))
     except LLMAuthError as exc:
         raise HTTPException(401, str(exc))
 
 
-async def _assess(request: Request, course_id: str, body: AssessmentRequest, api_key: str | None, instructor: Instructor | None) -> AssessmentResult:
+async def _assess(request: Request, course_id: str, body: AssessmentRequest, api_key: str | None, instructor: Instructor | None,
+                  selected_model: str | None = None) -> AssessmentResult:
     if not body.files:
         raise HTTPException(400, "At least one file is required")
     if sum(len(f.content) for f in body.files) > config.MAX_UPLOAD_CHARS:
         raise HTTPException(400, f"Submission exceeds {config.MAX_UPLOAD_CHARS} characters")
     owner_repo(request, course_id, instructor)
     temperature, template = config_file.in_force(database(request), course_id)
-    result = await _grade(body, agent_repo(request, course_id), api_key, template=template, temperature=temperature)
+    result = await _grade(body, agent_repo(request, course_id), api_key, template=template, temperature=temperature,
+                          selected_model=selected_model)
     return agent_repo(request, course_id).insert_result(storable(result.model_dump()), submitted_files=[file.model_dump() for file in body.files])
 
 
 @router.post("/submit", response_model=AssessmentResult)
-async def submit_assessment(request: Request, course_id: str = Form(...), student_id: str = Form(...), assignment_id: str = Form(...), files: list[UploadFile] = File(...), api_key: str | None = ApiKey, instructor: Instructor | None = Depends(require_instructor)):
+async def submit_assessment(request: Request, course_id: str = Form(...), student_id: str = Form(...), assignment_id: str = Form(...), files: list[UploadFile] = File(...), api_key: str | None = ApiKey, selected_model: str | None = SelectedModel, instructor: Instructor | None = Depends(require_instructor)):
     submission = [SubmissionFile(filename=f.filename or f"file{i + 1}", content=await _read_text_upload(f)) for i, f in enumerate(files)]
-    return await _assess(request, course_id, AssessmentRequest(student_id=student_id, assignment_id=assignment_id, files=submission), api_key, instructor)
+    return await _assess(request, course_id, AssessmentRequest(student_id=student_id, assignment_id=assignment_id, files=submission), api_key, instructor, selected_model)
 
 
 @router.post("/submit-json", response_model=AssessmentResult)
-async def submit_assessment_json(request: Request, course_id: str, body: AssessmentRequest, api_key: str | None = ApiKey, instructor: Instructor | None = Depends(require_instructor)):
-    return await _assess(request, course_id, body, api_key, instructor)
+async def submit_assessment_json(request: Request, course_id: str, body: AssessmentRequest, api_key: str | None = ApiKey, selected_model: str | None = SelectedModel, instructor: Instructor | None = Depends(require_instructor)):
+    return await _assess(request, course_id, body, api_key, instructor, selected_model)
 
 
 @router.get("/models")
@@ -76,7 +84,7 @@ async def get_result(request: Request, submission_id: str, course_id: str, instr
 
 
 @router.post("/results/{submission_id}/regrade", response_model=AssessmentResult)
-async def regrade_result(request: Request, submission_id: str, course_id: str, regrade: RegradeRequest | None = None, api_key: str | None = ApiKey, instructor: Instructor | None = Depends(require_instructor)):
+async def regrade_result(request: Request, submission_id: str, course_id: str, regrade: RegradeRequest | None = None, api_key: str | None = ApiKey, selected_model: str | None = SelectedModel, instructor: Instructor | None = Depends(require_instructor)):
     repo, _ = owner_repo(request, course_id, instructor)
     original = repo.get_result(submission_id)
     if original is None:
@@ -87,7 +95,7 @@ async def regrade_result(request: Request, submission_id: str, course_id: str, r
     instructions = regrade.instructions.strip() if regrade else ""
     body = AssessmentRequest(student_id=original["student_id"], assignment_id=original["assignment_id"], files=[SubmissionFile(**file) for file in files])
     temperature, template = config_file.in_force(database(request), course_id)
-    result = await _grade(body, agent_repo(request, course_id), api_key, instructions, template, temperature)
+    result = await _grade(body, agent_repo(request, course_id), api_key, instructions, template, temperature, selected_model)
     if result.score is None:
         raise HTTPException(502, "Regrading failed, so no new result was saved; the previous grade is unchanged")
     result.regrade_of, result.regrade_instructions = submission_id, instructions
@@ -133,7 +141,7 @@ async def list_submissions(request: Request, course_id: str, assignment_id: str 
 
 
 @router.post("/grade-pending")
-async def grade_pending(request: Request, course_id: str, assignment_id: str, limit: int = Query(3, ge=1, le=MAX_BATCH), skip: list[str] = Query(default=[]), api_key: str | None = ApiKey, instructor: Instructor | None = Depends(require_instructor)):
+async def grade_pending(request: Request, course_id: str, assignment_id: str, limit: int = Query(3, ge=1, le=MAX_BATCH), skip: list[str] = Query(default=[]), api_key: str | None = ApiKey, selected_model: str | None = SelectedModel, instructor: Instructor | None = Depends(require_instructor)):
     """Grade up to `limit` students whose newest attempt has no grade yet.
 
     Returns what was graded, what could not be, and how many are still waiting. Call again
@@ -159,7 +167,7 @@ async def grade_pending(request: Request, course_id: str, assignment_id: str, li
             failed.append({"submission_id": row["submission_id"], "student_id": row["student_id"], "error": f"Submission exceeds {config.MAX_UPLOAD_CHARS} characters"})
             continue
         body = AssessmentRequest(student_id=submission["student_id"], assignment_id=assignment_id, files=files)
-        result = await _grade(body, repo, api_key, template=template, temperature=temperature)
+        result = await _grade(body, repo, api_key, template=template, temperature=temperature, selected_model=selected_model)
         if result.score is None:
             # Nothing is saved, so the submission stays waiting rather than looking graded.
             failed.append({"submission_id": row["submission_id"], "student_id": row["student_id"], "error": " ".join(result.review_reasons) or "Grading failed"})

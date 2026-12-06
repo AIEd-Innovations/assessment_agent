@@ -36,10 +36,10 @@ def test_multipart_submission_with_several_files(submissions):
     with patch("assessment_agent.agents.orchestrator.get_llm_provider", return_value=SonnetProvider()) as factory:
         resp = submit(
             (code.filename, code.content.encode()), (report.filename, report.content.encode()),
-            headers={"X-LLM-API-Key": "sk-test"},
+            headers={"X-LLM-API-Key": "sk-ant-test"},
         )
     assert resp.status_code == 200
-    factory.assert_called_once_with("claude-sonnet-5-5", "sk-test")
+    factory.assert_called_once_with("claude-sonnet-5-5", "sk-ant-test")
     body = resp.json()
     assert body["files"] == [code.filename, report.filename]
     assert (body["status"], body["mock"], body["model"]) == ("ai_graded", False, "claude-sonnet-5-5")
@@ -58,7 +58,7 @@ def test_submission_without_a_key_is_a_marked_mock_grade(submissions):
 def test_rejected_key_is_401_and_nothing_is_saved(data_dir: Path, submissions):
     code = submissions["perfect_code"]
     with patch("assessment_agent.agents.orchestrator.get_llm_provider", return_value=RejectedKeyProvider()):
-        resp = submit((code.filename, code.content.encode()), headers={"X-LLM-API-Key": "sk-bad"})
+        resp = submit((code.filename, code.content.encode()), headers={"X-LLM-API-Key": "sk-ant-bad"})
     assert resp.status_code == 401
     assert "rejected" in resp.json()["detail"]
     assert not (data_dir / "assessment_results.json").exists()
@@ -209,7 +209,7 @@ def _submit_code(submissions, **kwargs) -> dict:
     return submit((code.filename, code.content.encode()), **kwargs).json()
 
 
-def regrade(submission_id, json=None, key="sk-test"):
+def regrade(submission_id, json=None, key="sk-ant-test"):
     return client.post(f"/results/{submission_id}/regrade", json=json, headers={"X-LLM-API-Key": key} if key else None)
 
 
@@ -271,7 +271,7 @@ def test_failed_regrade_keeps_the_previous_grade(data_dir: Path, submissions):
 def test_regrade_with_a_rejected_key_is_401_and_saves_nothing(data_dir: Path, submissions):
     original = _submit_code(submissions)
     with patch("assessment_agent.agents.orchestrator.get_llm_provider", return_value=RejectedKeyProvider()):
-        resp = regrade(original["submission_id"], key="sk-bad")
+        resp = regrade(original["submission_id"], key="sk-ant-bad")
     assert resp.status_code == 401
     results = client.get("/results").json()
     assert len(results) == 1

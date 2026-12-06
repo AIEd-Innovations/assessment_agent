@@ -29,7 +29,9 @@ python demo/run_demo.py  # grade the demo submissions from the command line
 ### Models and API keys
 Teachers grade on their own credits. Each grading request carries the teacher's API key in the `X-LLM-API-Key`
 header; it is used for that request only and never stored or logged. The key must belong to the vendor of the
-assignment's model:
+assignment's model. A key for another vendor (judged by its prefix, and by `X-LLM-Model` if the client sends it with
+the key) is refused with 409 before anything is sent to a vendor. Importing a lab with `X-LLM-Model` sets the model
+the lab and its quiz are graded with:
 
 | Vendor | Models (`GET /models`) |
 |---|---|
@@ -92,8 +94,9 @@ as instructions, and partial credit is the one setting that can change scores. P
 An approved curriculum designer lab can be imported with `POST /assignments/import/{lab_id}` (set `CURRICULUM_URL`).
 The import is a saved copy, so grading never depends on the curriculum designer: its criterion weights are scaled to
 100 points (the code/report/manual split is ignored), its quiz becomes a separate `<id>-quiz` assignment with the
-expected answers, and its uploaded material becomes course material. Re-importing replaces the rubric and keeps any
-uploaded solution.
+expected answers, and its uploaded material becomes course material. The optional `X-LLM-Model` header sets the grading
+model; without it a new import uses the default and a re-import keeps the assignment's model. Re-importing replaces the
+rubric and keeps any uploaded solution.
 
 ### Seed data for UI development
 Initialize the shared database with `scripts/init_db.py` from the shared `databases` repository, then create an
