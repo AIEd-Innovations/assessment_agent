@@ -9,7 +9,7 @@ from assessment_agent.models import (
 )
 from assessment_agent.agents.grader import grade_submission, total_score
 from assessment_agent.llm import get_llm_provider
-from assessment_agent.llm.models import check_key_vendor
+from assessment_agent.llm.models import SUPPORTED_MODELS, check_key_vendor
 from assessment_agent.spec import load_repo_spec_with_hash
 
 
@@ -56,7 +56,14 @@ async def assess_submission(
     else:
         check_key_vendor(spec.model, api_key, selected_model)
     extra = {} if temperature is None else {"temperature": temperature}
-    provider = get_llm_provider(spec.model, api_key, **extra)
+    # A model of the same vendor picked alongside the key wins over the one stored at import, so a
+    # teacher who changes models does not have to send the lab again. A different vendor was already
+    # refused above, and without a key the mock model grades.
+    model = spec.model
+    chosen = SUPPORTED_MODELS.get(selected_model or "")
+    if not mock and chosen and chosen.vendor == SUPPORTED_MODELS[spec.model].vendor:
+        model = chosen.id
+    provider = get_llm_provider(model, api_key, **extra)
     collector = ProvenanceCollector(
         model_id=provider.model_id,
         spec_hash=spec_hash,
