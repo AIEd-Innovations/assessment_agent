@@ -20,6 +20,10 @@ AUTH_MS_CLIENT_ID = os.environ.get("AUTH_MS_CLIENT_ID", "")  # the instructor UI
 AUTH_MS_TENANT_ID = os.environ.get("AUTH_MS_TENANT_ID", "1b0d02db-fc9e-4495-9537-1d379cca2ae7")  # Cal Poly
 AUTH_ALLOWED_EMAIL_DOMAIN = os.environ.get("AUTH_ALLOWED_EMAIL_DOMAIN", "calpoly.edu").lower()
 
+# The student app's serverless function calls /student/submit with this shared secret, so the database is not
+# reachable from a browser. Unset: that endpoint is switched off. Use a long random value, the same in both places.
+STUDENT_SERVICE_TOKEN = os.environ.get("STUDENT_SERVICE_TOKEN", "")
+
 # Paths
 _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Where results and instructor-provided specs are written. Override with DATA_DIR (for example a mounted volume).

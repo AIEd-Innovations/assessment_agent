@@ -54,6 +54,7 @@ Settings can go in a `.env` file (loaded at startup) or the shell environment:
 | `AUTH_MS_CLIENT_ID` | none (sign-in off) | the instructor UI's Microsoft app (client) ID; when set, every endpoint except `/health` needs a signed-in instructor |
 | `AUTH_MS_TENANT_ID` | Cal Poly's tenant | the Microsoft directory sign-ins must come from |
 | `AUTH_ALLOWED_EMAIL_DOMAIN` | `calpoly.edu` | the only email domain let in |
+| `STUDENT_SERVICE_TOKEN` | none (off) | shared secret for `POST /student/submit`, which the student app's `api/submit` function calls. Use a long random value; set the same one there |
 
 **Sign-in:** with `AUTH_MS_CLIENT_ID` set, requests need `Authorization: Bearer <Microsoft ID token>`, which the instructor UI
 sends once someone signs in. The token's signature (Microsoft's published keys), audience, issuer, Cal Poly tenant, expiry and
@@ -116,6 +117,7 @@ The image runs as an unprivileged user. Persistent data is held in MongoDB; no l
 | `GET /health` | health check |
 | `POST /submit` | multipart: `course_id`, `student_id`, `assignment_id`, one or more `files` (UTF-8 text); header `X-LLM-API-Key` |
 | `POST /submit-json` | query `course_id`; JSON: `student_id`, `assignment_id`, `files: [{filename, content}]`; header `X-LLM-API-Key` |
+| `POST /student/submit` | **Student app only.** Header `X-Service-Token` must equal `STUDENT_SERVICE_TOKEN` (the endpoint is off while that is unset). JSON: `course_id`, `assignment_id`, `student_email`, `files: [{filename, content}]` (1 to 5), optional `comment`. Stores a submission as the email (a resubmission is the next attempt); the instructor grades it with `/grade-pending`. 404 until the instructor has sent the lab to this agent |
 | `GET /models` | query `course_id`; supported models with their vendor and the default |
 | `GET /assignments`, `/assignments/{id}/rubric` | query `course_id`; assignments with a spec; the rubric view never includes the solution, materials or expected answers |
 | `PUT /assignments/{id}`, `DELETE /assignments/{id}` | query `course_id`; create or replace a rubric (JSON), or delete an assignment |
