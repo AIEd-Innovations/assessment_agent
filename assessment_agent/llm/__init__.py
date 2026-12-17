@@ -10,14 +10,15 @@ from .models import SUPPORTED_MODELS
 __all__ = ["LLMAuthError", "LLMProvider", "SUPPORTED_MODELS", "extract_json", "get_llm_provider"]
 
 
-def get_llm_provider(model: str, api_key: str | None, temperature: float | None = None) -> LLMProvider:
+def get_llm_provider(model: str, api_key: str | None, temperature: float | None = None,
+                     vendor: str | None = None) -> LLMProvider:
     """Return a provider for the model, or the offline mock when there is no API key."""
     if not api_key:
         from .fake import FakeLLMProvider
 
         return FakeLLMProvider()
 
-    vendor = SUPPORTED_MODELS[model].vendor
+    vendor = vendor or SUPPORTED_MODELS[model].vendor
     if vendor == "anthropic":
         from .anthropic_api import AnthropicProvider
 

@@ -39,7 +39,7 @@ def test_multipart_submission_with_several_files(submissions):
             headers={"X-LLM-API-Key": "sk-ant-test"},
         )
     assert resp.status_code == 200
-    factory.assert_called_once_with("claude-sonnet-5-5", "sk-ant-test")
+    factory.assert_called_once_with("claude-sonnet-5-5", "sk-ant-test", vendor="anthropic")
     body = resp.json()
     assert body["files"] == [code.filename, report.filename]
     assert (body["status"], body["mock"], body["model"]) == ("ai_graded", False, "claude-sonnet-5-5")
