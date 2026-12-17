@@ -8,6 +8,7 @@ from aied_db.repos import AssessmentRepo, SubmissionRepo
 from aied_db._util import to_dt
 from aied_db.stores import MongoSystemStore
 
+from assessment_agent import config
 from assessment_agent.auth import Instructor
 
 
@@ -30,6 +31,8 @@ def owner_repo(request: Request, course_id: str, instructor: Instructor | None) 
         course = system.get_course(course_id)
         if user is None or course is None or course.get("instructor_id") != user["id"]:
             raise HTTPException(403, "You do not own this course")
+        if config.ENFORCE_ROLES and user.get("role") not in ("instructor", "admin"):
+            raise HTTPException(403, "This tool is for instructors. Ask an administrator to give your account instructor access.")
         actor_id = user["id"]
     return AssessmentRepo(guarded(db, Role.INSTRUCTOR, actor_id=actor_id), course_id), actor_id
 

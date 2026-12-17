@@ -54,6 +54,7 @@ Settings can go in a `.env` file (loaded at startup) or the shell environment:
 | `AUTH_MS_CLIENT_ID` | none (sign-in off) | the instructor UI's Microsoft app (client) ID; when set, every endpoint except `/health` needs a signed-in instructor |
 | `AUTH_MS_TENANT_ID` | Cal Poly's tenant | the Microsoft directory sign-ins must come from |
 | `AUTH_ALLOWED_EMAIL_DOMAIN` | `calpoly.edu` | the only email domain let in |
+| `ENFORCE_ROLES` | `false` | when `true`, the user's `users.role` must be `instructor` or `admin` as well as owning the course. Use the same value as the Curriculum Designer, which creates the users and assigns roles |
 
 **Sign-in:** with `AUTH_MS_CLIENT_ID` set, requests need `Authorization: Bearer <Microsoft ID token>`, which the instructor UI
 sends once someone signs in. The token's signature (Microsoft's published keys), audience, issuer, Cal Poly tenant, expiry and
