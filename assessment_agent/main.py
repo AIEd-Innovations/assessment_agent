@@ -7,6 +7,7 @@ from assessment_agent import config
 from aied_db import get_db, ping
 from assessment_agent.api.assignment_routes import router as assignment_router
 from assessment_agent.api.routes import router
+from assessment_agent.api.student_routes import router as student_router
 
 
 @asynccontextmanager
@@ -51,6 +52,7 @@ def create_assessment_app() -> FastAPI:
 
     app.include_router(router)
     app.include_router(assignment_router)
+    app.include_router(student_router)
 
     @app.get("/health")
     async def health():
