@@ -61,3 +61,14 @@ def test_mismatch_is_409_before_any_vendor_is_called(data_dir, headers):
     assert headers["X-LLM-API-Key"] not in resp.text
     factory.assert_not_called()
     assert not (data_dir / "assessment_results.json").exists()
+
+
+def test_same_vendor_model_picked_with_the_key_is_used(data_dir):
+    """hw1_sorting is stored with a Claude model; picking another Claude model grades with that one."""
+    with patch("assessment_agent.agents.orchestrator.get_llm_provider") as factory:
+        factory.side_effect = RuntimeError("stop before any vendor call")
+        try:
+            submit({"X-LLM-API-Key": "sk-ant-x", "X-LLM-Model": "claude-haiku-5-5"})
+        except RuntimeError:
+            pass
+    assert factory.call_args.args[0] == "claude-haiku-5-5"

@@ -37,7 +37,7 @@ the lab and its quiz are graded with:
 |---|---|
 | Anthropic | `claude-opus-5-5`, `claude-sonnet-5-5` (default), `claude-haiku-5-5` |
 | OpenAI | `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6-luna` |
-| Google Gemini | `gemini-4-argon`, `gemini-3.8-flash`, `gemini-3.5-flash-lite` |
+| Google Gemini | `gemini-3.8-flash`, `gemini-3.5-flash-lite` |
 
 **Without a key, an offline mock model grades the submission** (every criterion gets 80%). The result has
 `"mock": true`, `"model": "mock"`, status `needs_review` and a review reason saying no key was provided, so it is never

@@ -107,7 +107,7 @@ async def test_openai_rejected_key(exc):
 ])
 async def test_gemini_rejected_key(code, status, details):
     exc = errors.ClientError(code, {"error": {"code": code, "message": "bad key", "status": status, "details": details}})
-    provider = GeminiProvider("gemini-4-argon", "sk-bad")
+    provider = GeminiProvider("gemini-3.8-flash", "sk-bad")
     provider._client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=raises(exc))))
     with pytest.raises(LLMAuthError):
         await provider.complete_with_raw("grade this")
@@ -115,7 +115,7 @@ async def test_gemini_rejected_key(code, status, details):
 
 async def test_gemini_other_client_errors_are_not_key_errors():
     exc = errors.ClientError(404, {"error": {"code": 404, "message": "no such model", "status": "NOT_FOUND"}})
-    provider = GeminiProvider("gemini-4-argon", "sk-test")
+    provider = GeminiProvider("gemini-3.8-flash", "sk-test")
     provider._client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=raises(exc))))
     with pytest.raises(errors.ClientError):
         await provider.complete_with_raw("grade this")
