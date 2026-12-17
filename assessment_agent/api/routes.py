@@ -9,6 +9,7 @@ from assessment_agent.agents.orchestrator import assess_submission
 from assessment_agent.auth import Instructor, require_instructor
 from assessment_agent.database import agent_repo, database, owner_repo, storable, submissions_repo
 from assessment_agent.llm import LLMAuthError, SUPPORTED_MODELS
+from assessment_agent.api.model_header import selected_model_header
 from assessment_agent.llm.models import ModelMismatchError
 from assessment_agent.models import AssessmentRequest, AssessmentResult, RegradeRequest, ResultStatus, ReviewRequest, SubmissionFile
 from assessment_agent.spec import SpecNotFoundError
@@ -16,7 +17,7 @@ from assessment_agent.spec import SpecNotFoundError
 router = APIRouter(tags=["assessment"], dependencies=[Depends(require_instructor)])
 ApiKey = Header(None, alias="X-LLM-API-Key")
 # The model chosen with that key. Grading uses the assignment's model; this only guards the key.
-SelectedModel = Header(None, alias="X-LLM-Model")
+SelectedModel = Depends(selected_model_header)
 
 
 async def _read_text_upload(upload: UploadFile) -> str:

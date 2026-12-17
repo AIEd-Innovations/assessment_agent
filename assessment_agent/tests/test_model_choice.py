@@ -72,3 +72,55 @@ def test_same_vendor_model_picked_with_the_key_is_used(data_dir):
         except RuntimeError:
             pass
     assert factory.call_args.args[0] == "claude-haiku-5-5"
+
+
+# ---- A model name the teacher typed, sent with X-LLM-Vendor ----
+
+from assessment_agent.llm.models import resolve_model, storable_model
+
+
+def test_a_typed_model_resolves_with_its_vendor():
+    model = resolve_model("openai:gpt-7-new")
+    assert (model.id, model.vendor) == ("gpt-7-new", "openai")
+    assert resolve_model("claude-haiku-5-5").vendor == "anthropic"
+    assert resolve_model("nobody:gpt-7-new") is None
+    assert resolve_model("openai:bad name!") is None
+    assert resolve_model(None) is None
+
+
+def test_an_assignment_keeps_a_supported_model_of_the_typed_vendor():
+    assert storable_model("openai:gpt-7-new") == "gpt-6-astra"
+    assert storable_model("gemini:gemini-9") == "gemini-3.8-flash"
+    assert storable_model("claude-haiku-5-5") == "claude-haiku-5-5"
+    assert storable_model(None) is None
+
+
+def test_typed_model_is_used_when_it_is_the_same_vendor(data_dir):
+    with patch("assessment_agent.agents.orchestrator.get_llm_provider") as factory:
+        factory.side_effect = RuntimeError("stop before any vendor call")
+        try:
+            submit({"X-LLM-API-Key": "sk-ant-x", "X-LLM-Model": "claude-sonnet-9", "X-LLM-Vendor": "anthropic"})
+        except RuntimeError:
+            pass
+    assert factory.call_args.args[0] == "claude-sonnet-9"
+    assert factory.call_args.kwargs["vendor"] == "anthropic"
+
+
+def test_typed_model_of_another_vendor_is_refused_before_any_vendor_is_called(data_dir):
+    with patch("assessment_agent.agents.orchestrator.get_llm_provider") as factory:
+        resp = submit({"X-LLM-API-Key": "unfamiliar-format", "X-LLM-Model": "gpt-7-new", "X-LLM-Vendor": "openai"})
+    assert resp.status_code == 409
+    assert "unfamiliar-format" not in resp.text
+    factory.assert_not_called()
+
+
+@pytest.mark.parametrize("headers, message", [
+    ({"X-LLM-Model": "gpt-7-new"}, "Send X-LLM-Vendor"),
+    ({"X-LLM-Model": "gpt-7-new", "X-LLM-Vendor": "mistral"}, "Unsupported vendor"),
+    ({"X-LLM-Model": "bad name!", "X-LLM-Vendor": "openai"}, "letters, numbers"),
+    ({"X-LLM-Model": "claude-haiku-5-5", "X-LLM-Vendor": "openai"}, "is a Anthropic model"),
+])
+def test_bad_model_headers_are_400(data_dir, headers, message):
+    resp = submit({"X-LLM-API-Key": "sk-x", **headers})
+    assert resp.status_code == 400
+    assert message in resp.json()["detail"]

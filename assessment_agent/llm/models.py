@@ -1,6 +1,7 @@
 """The models an assignment can be graded with, and which vendor serves each one."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -32,6 +33,39 @@ SUPPORTED_MODELS: dict[str, Model] = {
 
 VENDOR_NAMES: dict[str, str] = {"anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google"}
 
+# A model name the teacher typed is sent to the vendor's API, so keep it plain.
+MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}")
+
+
+def resolve_model(selected: str | None) -> Model | None:
+    """The model a teacher selected, or None if it is not usable.
+
+    `selected` is a supported model id, or `vendor:name` for a model typed by the teacher,
+    which the `X-LLM-Vendor` header turns a name into (see api/model_header.py). A typed model
+    is known only by its name and vendor; the vendor's API reports an error if it does not exist.
+    """
+    if not selected:
+        return None
+    if selected in SUPPORTED_MODELS:
+        return SUPPORTED_MODELS[selected]
+    vendor, _, name = selected.partition(":")
+    if vendor in VENDOR_NAMES and MODEL_NAME.fullmatch(name):
+        return Model(name, vendor, name)  # type: ignore[arg-type]
+    return None
+
+
+def storable_model(selected: str | None) -> str | None:
+    """The model id to keep on an assignment: the selected one, or its vendor's first supported model.
+
+    An assignment's `model` must be a supported one. A model typed at grading time is used for
+    that request; the assignment keeps a model of the same vendor, which is what tells the key check
+    which vendor the assignment belongs to.
+    """
+    chosen = resolve_model(selected)
+    if chosen is None or chosen.id in SUPPORTED_MODELS:
+        return chosen.id if chosen else None
+    return next(m.id for m in SUPPORTED_MODELS.values() if m.vendor == chosen.vendor)
+
 
 def vendor_of_key(api_key: str) -> Vendor | None:
     """The vendor an API key plainly belongs to, from its prefix; None when that does not say."""
@@ -55,7 +89,7 @@ def check_key_vendor(model: str, api_key: str, selected_model: str | None = None
     checked as well, for clients that do not say.
     """
     wanted = SUPPORTED_MODELS[model]
-    chosen = SUPPORTED_MODELS.get(selected_model or "")
+    chosen = resolve_model(selected_model)
     for vendor in (chosen.vendor if chosen else None, vendor_of_key(api_key)):
         if vendor and vendor != wanted.vendor:
             raise ModelMismatchError(

@@ -10,7 +10,8 @@ from assessment_agent.auth import Instructor, require_instructor
 from assessment_agent.curriculum import CurriculumError, import_lab
 from assessment_agent.database import owner_repo
 from assessment_agent.extract import UnsupportedFileError, extract_text
-from assessment_agent.llm.models import SUPPORTED_MODELS
+from assessment_agent.api.model_header import selected_model_header
+from assessment_agent.llm.models import SUPPORTED_MODELS, storable_model
 from assessment_agent.spec import Criterion, GradingSpec, SpecNotFoundError
 
 router = APIRouter(tags=["assignments"], dependencies=[Depends(require_instructor)])
@@ -104,12 +105,10 @@ async def put_agent_config(request: Request, assignment_id: str, course_id: str,
 
 @router.post("/assignments/import/{lab_id}")
 async def import_from_curriculum_designer(request: Request, lab_id: str, course_id: str, assignment_id: str | None = None,
-                                          model: str | None = Header(None, alias="X-LLM-Model"), instructor: Instructor | None = Depends(require_instructor)):
+                                          model: str | None = Depends(selected_model_header), instructor: Instructor | None = Depends(require_instructor)):
     repo, _ = _repo(request, course_id, instructor)
-    if model and model not in SUPPORTED_MODELS:
-        raise HTTPException(400, f"Unsupported model '{model}'")
     with _http_errors():
-        return await import_lab(repo, lab_id, course_id, assignment_id, request.headers.get("Authorization") if instructor else None, model)
+        return await import_lab(repo, lab_id, course_id, assignment_id, request.headers.get("Authorization") if instructor else None, storable_model(model))
 
 
 @router.put("/assignments/{assignment_id}")

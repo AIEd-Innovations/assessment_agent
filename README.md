@@ -31,7 +31,14 @@ Teachers grade on their own credits. Each grading request carries the teacher's 
 header; it is used for that request only and never stored or logged. The key must belong to the vendor of the
 assignment's model. A key for another vendor (judged by its prefix, and by `X-LLM-Model` if the client sends it with
 the key) is refused with 409 before anything is sent to a vendor. Importing a lab with `X-LLM-Model` sets the model
-the lab and its quiz are graded with:
+the lab and its quiz are graded with.
+
+A model that is not in the table can be used by sending its name in `X-LLM-Model` together with `X-LLM-Vendor`
+(`anthropic`, `openai` or `gemini`). The vendor says whose API the name belongs to and which key may be sent. The
+agent cannot tell whether a typed name exists: the vendor's API reports an error if it does not. An assignment still
+keeps one of the models below (the first one of that vendor), and the typed model is used for the request that carries
+it, as long as it is the same vendor.
+
 
 | Vendor | Models (`GET /models`) |
 |---|---|
