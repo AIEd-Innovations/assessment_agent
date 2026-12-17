@@ -20,6 +20,11 @@ AUTH_MS_CLIENT_ID = os.environ.get("AUTH_MS_CLIENT_ID", "")  # the instructor UI
 AUTH_MS_TENANT_ID = os.environ.get("AUTH_MS_TENANT_ID", "1b0d02db-fc9e-4495-9537-1d379cca2ae7")  # Cal Poly
 AUTH_ALLOWED_EMAIL_DOMAIN = os.environ.get("AUTH_ALLOWED_EMAIL_DOMAIN", "calpoly.edu").lower()
 
+# Roles. Off: anyone with a users row who owns the course is let in, as before. On: their users.role must also
+# be instructor or admin. Keep this the same as the Curriculum Designer's ENFORCE_ROLES, which creates the rows
+# and assigns the roles.
+ENFORCE_ROLES = os.environ.get("ENFORCE_ROLES", "").strip().lower() in ("1", "true", "yes", "on")
+
 # Paths
 _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Where results and instructor-provided specs are written. Override with DATA_DIR (for example a mounted volume).
