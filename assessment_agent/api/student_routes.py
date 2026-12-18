@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import math
 import re
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -45,6 +47,29 @@ class StudentSubmit(BaseModel):
     comment: str = Field("", max_length=2000)
 
 
+def _when(value: str) -> datetime:
+    moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def check_limits(history: list[dict], assignment_id: str, now: datetime | None = None) -> None:
+    """Refuse (429) a student who has stored too much or is going too fast. `history` is their own rows in this course.
+
+    The limits are in the database's view of the student's own submissions, so they hold however many server
+    instances run, and one student's limit never touches another's."""
+    now = now or datetime.now(timezone.utc)
+    mine = [row for row in history if row["assignment_id"] == assignment_id]
+    if len(mine) >= config.STUDENT_MAX_ATTEMPTS:
+        raise HTTPException(429, f"You have used all {config.STUDENT_MAX_ATTEMPTS} attempts for this lab. Ask your instructor.")
+    if mine and config.STUDENT_MIN_SECONDS_BETWEEN > 0:
+        wait = config.STUDENT_MIN_SECONDS_BETWEEN - (now - max(_when(r["submitted_at"]) for r in mine)).total_seconds()
+        if wait > 0:
+            raise HTTPException(429, "Wait a few seconds before submitting again.", headers={"Retry-After": str(math.ceil(wait))})
+    recent = [r for r in history if _when(r["submitted_at"]) > now - timedelta(hours=1)]
+    if len(recent) >= config.STUDENT_MAX_PER_HOUR:
+        raise HTTPException(429, "You have submitted a lot in the last hour. Try again later.", headers={"Retry-After": "600"})
+
+
 @router.post("/submit", status_code=201)
 async def submit(request: Request, body: StudentSubmit, x_service_token: str | None = Header(None)):
     """Store a student's submission. The Assessment Agent grades it later, when the instructor asks."""
@@ -72,6 +97,7 @@ async def submit(request: Request, body: StudentSubmit, x_service_token: str | N
 
     # Confined to this student: the guard writes as them whatever the repo is asked.
     repo = SubmissionRepo(guarded(database(request), Role.STUDENT, actor_id=email), course_id=body.course_id)
+    check_limits(await asyncio.to_thread(repo.list_submissions, student_id=email), body.assignment_id)
     for attempt in range(3):
         try:
             row = await asyncio.to_thread(
