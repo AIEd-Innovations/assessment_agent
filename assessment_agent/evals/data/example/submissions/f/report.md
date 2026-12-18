@@ -1,0 +1,1 @@
+Quicksort with the first element as pivot. Smaller values go left, the rest right, and recursion sorts both sides. Average O(n log n), worst case O(n^2) on already sorted input, which is an edge case worth knowing.

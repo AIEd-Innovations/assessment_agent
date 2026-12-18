@@ -1,0 +1,1 @@
+Bubble sort: swap neighbours that are out of order until nothing moves. After pass k the k largest values are in place, so the list ends sorted. Time is O(n^2) because of the two loops. A single value skips the inner loop, and duplicates are never swapped.
