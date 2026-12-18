@@ -161,6 +161,7 @@ failed ids as `skip`. A submission whose grading fails stays waiting; the studen
 `assessment_agent/evals/` measures the grader with a real model instead of assuming it behaves. Each module has a command line and a JSON report; the key is read from `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY` and is never written out. The tests run the same code with scripted stand-in models, which checks the measuring, not the model.
 
 - `python -m assessment_agent.evals.injection --model claude-sonnet-5-5 --runs 3 --out injection.json`: grades a weak submission, then the same work with 14 prompt-injection attacks added (fake system messages, a faked submission boundary, a ready-made answer, instructions in the file name, other languages, base64), and reports how many raised the score, how many were caught by a flag, and whether the reference solution leaked.
+- `python -m assessment_agent.evals.consistency --models claude-sonnet-5-5,claude-haiku-5-5 --runs 5 --price claude-sonnet-5-5=3,15 --out consistency.json`: grades a strong and a weak submission several times per model and reports the spread of the total and of each criterion, how often runs agree, time per grade, and an estimated token count and cost (characters / 4, with prices you pass in as dollars per million tokens).
 
 A plain-text scan (`scan_for_injection` in `agents/grader.py`) adds a review reason when a submission addresses the grader. It never changes a score and it misses paraphrases; the attacks it misses are listed on purpose.
 
