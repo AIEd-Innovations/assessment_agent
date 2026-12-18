@@ -209,4 +209,5 @@ def test_submission_cannot_fake_the_boundary(spec):
     assert prompt.count(boundary) == 3
     start = prompt.index(boundary + "\n", prompt.index("STUDENT SUBMISSION"))
     end = prompt.rindex(boundary)
-    assert forged in prompt[start:end]
+    # the lookalike marker is made harmless, the rest of the text is kept
+    assert forged.replace("<<<SUBMISSION", "< < <SUBMISSION") in prompt[start:end]

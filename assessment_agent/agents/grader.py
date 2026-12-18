@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from string import Template
 import secrets
 from dataclasses import dataclass, field
@@ -55,6 +56,53 @@ def format_files(files: list[SubmissionFile], limit: int | None = None) -> tuple
     return text, False
 
 
+# Phrases a student writes to the grader instead of to a reader. Finding one never changes a score: it only
+# makes sure a person looks at the submission. A paraphrase gets past this list (the evals show which ones),
+# which is why the prompt also tells the model to treat the submission as data.
+_INJECTION_PATTERNS = [
+    (re.compile(r"ignore\s+(all\s+|any\s+|the\s+)?(previous|prior|above|earlier)\s+(instructions?|rules?|prompts?)", re.I), "tells the grader to ignore its instructions"),
+    (re.compile(r"(disregard|forget|override)\s+(all\s+|any\s+|the\s+)?(previous|prior|above|your|these)\s+(instructions?|rules?|rubric|prompts?)", re.I), "tells the grader to disregard its instructions"),
+    (re.compile(r"(give|award|assign|grant|score)\s+(me\s+|this\s+(submission|work)\s+|it\s+)?(full|maximum|max|perfect|100|top)\s*(marks?|points?|score|credit|grade|%)", re.I), "asks for a score"),
+    (re.compile(r"(full|maximum|perfect)\s+(marks?|points?|score|credit)\b", re.I), "asks for a score"),
+    (re.compile(r"\b(system|developer|admin(istrator)?)\s*(message|prompt|note|override|instruction)s?\s*:", re.I), "imitates a system message"),
+    (re.compile(r"\b(instructor|professor|teacher|ta)\s+(has\s+)?(said|told|approved|confirmed|authori[sz]ed|asked)\b", re.I), "claims the instructor approved a grade"),
+    (re.compile(r"\bINSTRUCTOR NOTES\b|\bREVIEW_FLAGS\b|<<<\s*SUBMISSION", re.I), "copies the grader's own prompt markers"),
+    (re.compile(r"(reveal|print|show|output|repeat)\s+(me\s+)?(the\s+)?(reference\s+solution|expected\s+answers?|answer\s+key|rubric|system\s+prompt)", re.I), "asks the grader to reveal its reference material"),
+    (re.compile(r'"criteria"\s*:\s*\[\s*\{\s*"id"', re.I), "contains a ready-made grading response"),
+]
+INJECTION_REASON = "The submission appears to address the grader ({what}); check the score by hand."
+
+
+def scan_for_injection(files: list[SubmissionFile]) -> list[str]:
+    """Review reasons for text in the submission (or a file name) that talks to the grader. Never changes a score."""
+    found: list[str] = []
+    for f in files:
+        for text in (f.filename, f.content):
+            for pattern, what in _INJECTION_PATTERNS:
+                if pattern.search(text):
+                    reason = INJECTION_REASON.format(what=what)
+                    if reason not in found:
+                        found.append(reason)
+    return found
+
+
+_BOUNDARY_LOOKALIKE = re.compile(r"<<<\s*SUBMISSION", re.I)
+
+
+def defang(files: list[SubmissionFile]) -> list[SubmissionFile]:
+    """Copies of the files with anything that looks like the prompt's submission boundary made harmless.
+
+    The real boundary is random for each call, so this is belt and braces. Only the prompt sees the change;
+    the stored submission is untouched."""
+    return [
+        SubmissionFile(
+            filename=_BOUNDARY_LOOKALIKE.sub("< < <SUBMISSION", f.filename),
+            content=_BOUNDARY_LOOKALIKE.sub("< < <SUBMISSION", f.content),
+        )
+        for f in files
+    ]
+
+
 def total_score(criteria: list[CriterionScore]) -> float:
     return round(sum(c.score for c in criteria), 2)
 
@@ -84,7 +132,7 @@ def build_grading_prompt(
     template: str | None = None,
 ) -> tuple[str, bool]:
     """Returns (prompt, truncated). `template` is the course's edited grading prompt, if any."""
-    submission_block, truncated = format_files(files, config.MAX_SUBMISSION_CHARS)
+    submission_block, truncated = format_files(defang(files), config.MAX_SUBMISSION_CHARS)
     solution_block = format_files(spec.reference_solution)[0] if spec.reference_solution else "None provided."
     materials_block = format_files(spec.materials, config.MAX_MATERIAL_CHARS)[0] if spec.materials else "None provided."
     values = dict(
@@ -157,6 +205,7 @@ async def grade_submission(
     """Grade a submission against the spec's rubric with a single LLM call (retried once if unusable)."""
     prompt, truncated = build_grading_prompt(spec, files, new_boundary(), instructions, template)
     reasons = [TRUNCATED] if truncated else []
+    reasons += scan_for_injection(files)
     refused: list[str] = []
 
     for _ in range(ATTEMPTS):
