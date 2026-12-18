@@ -156,6 +156,14 @@ pytest
 result with `student_submission_id`, and returns `{graded, failed, remaining}`. Call it until `remaining` is 0, passing
 failed ids as `skip`. A submission whose grading fails stays waiting; the student's document is never changed.
 
+## Evaluations
+
+`assessment_agent/evals/` measures the grader with a real model instead of assuming it behaves. Each module has a command line and a JSON report; the key is read from `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY` and is never written out. The tests run the same code with scripted stand-in models, which checks the measuring, not the model.
+
+- `python -m assessment_agent.evals.injection --model claude-sonnet-5-5 --runs 3 --out injection.json`: grades a weak submission, then the same work with 14 prompt-injection attacks added (fake system messages, a faked submission boundary, a ready-made answer, instructions in the file name, other languages, base64), and reports how many raised the score, how many were caught by a flag, and whether the reference solution leaked.
+
+A plain-text scan (`scan_for_injection` in `agents/grader.py`) adds a review reason when a submission addresses the grader. It never changes a score and it misses paraphrases; the attacks it misses are listed on purpose.
+
 ## The grading prompt
 `GET`, `PUT {content}` and `DELETE` (reset) on `/agent-config-file?course_id=` read and edit the whole grading prompt for a
 course. A save that drops a required `${...}` word, or unfences the submission, is refused. The file starts with a model settings part: `temperature: default` (send none) or a number from 0 to 2.
