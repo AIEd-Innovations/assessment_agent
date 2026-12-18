@@ -23,6 +23,10 @@ AUTH_ALLOWED_EMAIL_DOMAIN = os.environ.get("AUTH_ALLOWED_EMAIL_DOMAIN", "calpoly
 # The student app's serverless function calls /student/submit with this shared secret, so the database is not
 # reachable from a browser. Unset: that endpoint is switched off. Use a long random value, the same in both places.
 STUDENT_SERVICE_TOKEN = os.environ.get("STUDENT_SERVICE_TOKEN", "")
+# Limits on what one student can store, checked against the database so they hold across server instances.
+STUDENT_MAX_ATTEMPTS = int(os.environ.get("STUDENT_MAX_ATTEMPTS", "25"))  # per assignment
+STUDENT_MAX_PER_HOUR = int(os.environ.get("STUDENT_MAX_PER_HOUR", "60"))  # per course, all assignments
+STUDENT_MIN_SECONDS_BETWEEN = float(os.environ.get("STUDENT_MIN_SECONDS_BETWEEN", "5"))  # per assignment
 
 # Paths
 _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
