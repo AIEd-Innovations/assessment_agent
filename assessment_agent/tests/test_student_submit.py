@@ -4,6 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from assessment_agent import config
+from assessment_agent.agents import orchestrator
+from assessment_agent.llm.fake import FakeLLMProvider
 from assessment_agent.auth import Instructor, require_instructor
 from assessment_agent.main import create_assessment_app
 from assessment_agent.tests.test_mongo_routes import COURSE_A, RUBRIC, seed_defaults
@@ -127,3 +129,117 @@ def test_old_submissions_do_not_count_against_the_hourly_limit():
     with pytest.raises(Exception) as info:
         check_limits(old, "lab1", now)   # but 80 attempts at one lab is over the per-lab cap
     assert info.value.status_code == 429
+
+
+# ---- grades back to the student --------------------------------------------------
+
+def results(client, email="sam@calpoly.edu", assignment="lab1", token=TOKEN):
+    return client.post(
+        "/student/results", json={"course_id": COURSE_A, "assignment_id": assignment, "student_email": email},
+        headers={"X-Service-Token": token} if token is not None else {},
+    )
+
+
+class _RealLooking(FakeLLMProvider):
+    model_id = "claude-sonnet-5-5"
+
+
+def _grade_all(client, monkeypatch, real=False):
+    """Grade what is waiting with the canned model; `real` makes the result look like a real model's."""
+    monkeypatch.setattr(orchestrator, "get_llm_provider", lambda *a, **k: _RealLooking() if real else FakeLLMProvider())
+    done = client.post("/grade-pending", params={"course_id": COURSE_A, "assignment_id": "lab1"},
+                       headers={"X-LLM-API-Key": "AIza-test-key"})
+    assert done.status_code == 200, done.text
+    return done.json()
+
+
+def _review(client, final_score=70, notes="Good start; see question 2."):
+    listed = client.get("/results", params={"course_id": COURSE_A, "assignment_id": "lab1"}).json()
+    rid = listed[0]["submission_id"]
+    reviewed = client.post(f"/results/{rid}/review", params={"course_id": COURSE_A}, json={"final_score": final_score, "notes": notes})
+    assert reviewed.status_code == 200, reviewed.text
+    return rid
+
+
+def test_results_need_the_secret_like_submit(setup):
+    assert results(setup, token=None).status_code == 401
+    assert results(setup, token="nope").status_code == 401
+
+
+def test_before_grading_an_attempt_is_waiting(setup):
+    submit(setup)
+    got = results(setup).json()["attempts"]
+    assert [(a["attempt"], a["state"]) for a in got] == [(1, "waiting")]
+    assert "score" not in got[0]
+
+
+def test_an_ai_grade_is_held_back_until_an_instructor_reviews_it(setup, monkeypatch):
+    submit(setup)
+    _grade_all(setup, monkeypatch)
+    held = results(setup).json()["attempts"][0]
+    assert held["state"] == "in_review" and "score" not in held and "feedback" not in held
+
+    _review(setup, 70, "Good start; see question 2.")
+    shown = results(setup).json()["attempts"][0]
+    assert shown["state"] == "released" and shown["score"] == 70 and shown["reviewed_by_instructor"] is True
+    assert shown["instructor_notes"] == "Good start; see question 2."
+    assert shown["criteria"] and shown["feedback"]["summary"]
+
+
+def test_the_student_never_gets_the_internals(setup, monkeypatch):
+    submit(setup)
+    _grade_all(setup, monkeypatch)
+    _review(setup)
+    text = results(setup).text
+    for secret in ("provenance", "review_reasons", "evidence", "llm_calls", '"model"', "regrade", "latest_result_id"):
+        assert secret not in text
+
+
+def test_a_student_only_sees_their_own_attempts(setup):
+    submit(setup)
+    submit(setup, {**GOOD, "student_email": "pat@calpoly.edu"})
+    assert [a["attempt"] for a in results(setup, "pat@calpoly.edu").json()["attempts"]] == [1]
+    assert results(setup, "nobody@calpoly.edu").json() == {"attempts": []}
+
+
+def test_with_the_setting_on_the_ai_grade_is_shown_before_review(setup, monkeypatch):
+    monkeypatch.setattr(config, "STUDENT_SEES_AI_GRADES", True)
+    submit(setup)
+    _grade_all(setup, monkeypatch, real=True)
+    shown = results(setup).json()["attempts"][0]
+    assert shown["state"] == "released" and shown["reviewed_by_instructor"] is False and shown["score"] is not None
+
+
+def test_what_is_releasable():
+    from assessment_agent.api.student_routes import _releasable
+
+    graded = {"score": 5.0, "status": "ai_graded", "mock": False}
+    assert not _releasable(graded)                                            # held for review by default
+    assert _releasable({**graded, "status": "instructor_graded"})             # reviewed: theirs to release
+    assert not _releasable({**graded, "score": None, "status": "instructor_graded"})  # failed grading: nothing to show
+    from assessment_agent import config as c
+
+    old = c.STUDENT_SEES_AI_GRADES
+    c.STUDENT_SEES_AI_GRADES = True
+    try:
+        assert _releasable(graded)
+        assert not _releasable({**graded, "mock": True})                      # an offline mock grade is never shown unreviewed
+    finally:
+        c.STUDENT_SEES_AI_GRADES = old
+
+
+def test_an_unreviewed_regrade_does_not_replace_the_reviewed_grade(setup, monkeypatch):
+    submit(setup)
+    _grade_all(setup, monkeypatch)
+    rid = _review(setup, 40, "first")
+    again = setup.post(f"/results/{rid}/regrade", params={"course_id": COURSE_A}, json={})
+    assert again.status_code == 200, again.text
+    # the student keeps the grade an instructor reviewed; an unreviewed regrade does not replace or hide it
+    shown = results(setup).json()["attempts"][0]
+    assert shown["state"] == "released" and shown["score"] == 40
+
+
+@pytest.mark.parametrize("change", [{"student_email": "not-an-email"}, {"course_id": "../x"}, {"assignment_id": "a/b"}])
+def test_bad_results_requests_are_422(setup, change):
+    body = {"course_id": COURSE_A, "assignment_id": "lab1", "student_email": "sam@calpoly.edu", **change}
+    assert setup.post("/student/results", json=body, headers={"X-Service-Token": TOKEN}).status_code == 422
