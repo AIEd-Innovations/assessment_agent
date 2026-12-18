@@ -27,6 +27,9 @@ STUDENT_SERVICE_TOKEN = os.environ.get("STUDENT_SERVICE_TOKEN", "")
 STUDENT_MAX_ATTEMPTS = int(os.environ.get("STUDENT_MAX_ATTEMPTS", "25"))  # per assignment
 STUDENT_MAX_PER_HOUR = int(os.environ.get("STUDENT_MAX_PER_HOUR", "60"))  # per course, all assignments
 STUDENT_MIN_SECONDS_BETWEEN = float(os.environ.get("STUDENT_MIN_SECONDS_BETWEEN", "5"))  # per assignment
+# What a student may see of their grade. Off: only results an instructor has reviewed (status instructor_graded).
+# On: also the AI's own grade as soon as it exists. An offline mock grade is never shown unless an instructor reviewed it.
+STUDENT_SEES_AI_GRADES = os.environ.get("STUDENT_SEES_AI_GRADES", "").lower() in ("1", "true", "yes")
 
 # Paths
 _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
